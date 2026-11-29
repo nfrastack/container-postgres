@@ -122,6 +122,7 @@ Below is the complete list of available options that can be used to customize yo
 | `CONFIG_MODE`                | Configuration mode `CORE` `DEFAULT` - To be used at a later release                                        | `CORE`                        |
 | `DATA_PATH`                  | Database storage                                                                                           | `/data/`                      |
 | `HBA_FILE`                   | Host based access file name                                                                                | `/etc/postgres/pg_hba.conf`   |
+| `HOSTS_FILE`                 | SNI hostname mappings file name (PostgreSQL 19+)                                                           | `/etc/postgres/pg_hosts.conf` |
 | `IDENT_FILE`                 | Identity file name                                                                                         | `/etc/postgres/pg_ident.conf` |
 | `LOG_FILE`                   | Logfile name                                                                                               | `postgresql.log`              |
 | `LOG_FORMAT`                 | Log format `NORMAL` `JSON` or `CSV` Filename extension will change from `.log` to either `.json` or `.csv` | `NORMAL`                      |

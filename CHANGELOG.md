@@ -1,3 +1,10 @@
+## 19-3.4.1 2026-11-28 <code at nfrastack dot com>
+
+   ### Added
+      - Add pg_hots file for 19
+      - Cleanup container build to not include plugins if base does not support
+
+
 ## 19-3.4.0 2026-11-22 <code at nfrastack dot com>
 
    ### Added

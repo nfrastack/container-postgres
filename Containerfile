@@ -96,11 +96,13 @@ RUN echo "" && \
                     && \
     \
     if [ -f "/usr/local/bin/zabbix_agent2" ]; then \
+        POSTGRES_ZABBIX_PLUGIN_VERSION=${POSTGRES_ZABBIX_PLUGIN_VERSION:-"$(zabbix_agent2 --version | head -n1 | awk {'print $3'})"} ; \
+    fi ; \
+    if [ -n "${POSTGRES_ZABBIX_PLUGIN_VERSION}" ] && [ -f "/usr/local/bin/zabbix_agent2" ]; then \
         package install \
                         POSTGRES_ZABBIX_BUILD_DEPS \
                         && \
         package build go buildtime && \
-        POSTGRES_ZABBIX_PLUGIN_VERSION=${POSTGRES_ZABBIX_PLUGIN_VERSION:-"$(zabbix_agent2 --version | head -n1 | awk {'print $3'})"} ; \
         echo "Downloading and Building Postgres Zabbix Plugin version ${POSTGRES_ZABBIX_PLUGIN_VERSION}" && \
         mkdir -p /usr/src/postgres-zabbix-plugin ; \
         curl -sSL https://cdn.zabbix.com/zabbix-agent2-plugins/sources/postgresql/zabbix-agent2-plugin-postgresql-${POSTGRES_ZABBIX_PLUGIN_VERSION}.tar.gz | tar xfz - --strip 2 -C /usr/src/postgres-zabbix-plugin ; \

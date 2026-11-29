@@ -250,6 +250,10 @@ postgres_configure_server() {
             s6-setuidgid postgres cp /container/data/postgres/pg_hba.conf "${HBA_FILE}"
         fi
 
+        if [ ! -f "${HOSTS_FILE}" ]; then
+            s6-setuidgid postgres cp /container/data/postgres/pg_hosts.conf "${HOSTS_FILE}"
+        fi
+
         if [ ! -f "${IDENT_FILE}" ]; then
             s6-setuidgid postgres cp /container/data/postgres/pg_ident.conf "${IDENT_FILE}"
         fi
@@ -282,6 +286,7 @@ postgres_configure_server() {
 
         set_config /etc/postgres/container.conf "data_directory" "'${DATA_PATH%/}'"
         set_config /etc/postgres/container.conf "hba_file" "'${HBA_FILE}'"
+        set_config /etc/postgres/container.conf "hosts_file" "'${HOSTS_FILE}'"
         set_config /etc/postgres/container.conf "ident_file" "'${IDENT_FILE}'"
         set_config /etc/postgres/container.conf "listen_addresses" "'${LISTEN_IP}'"
         set_config /etc/postgres/container.conf "port" "'${LISTEN_PORT}'"
