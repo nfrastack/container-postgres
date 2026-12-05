@@ -39,6 +39,7 @@ Features:
 - [Maintenance](#maintenance)
   - [Shell Access](#shell-access)
 - [Support & Maintenance](#support--maintenance)
+- [Security](#security)
 - [License](#license)
 
 ## Installation
@@ -77,7 +78,14 @@ Have a look at the container registries and see what tags are available.
 
 #### Multi-Architecture Support
 
-Images are built for `amd64` by default, with optional support for `arm64` and other architectures.
+Images are built for `amd64` and `arm64`.
+
+#### Rootless Support
+
+Images run rootless two ways: With a user namespace (rootless Podman, Docker userns-remap) everything works as-is. With `--user UID:GID`, use GID `0` (eg `--user $(id -u):0`) so group writable paths stay accessible. User/Group setup is skipped automatically since you are already that UID. See [base image docs](https://github.com/nfrastack/container-base#running-as-rootless) for details.
+
+Running as root (default)? Set `-e CONTAINER_USER_POSTGRES=UID` (see [Users and Groups](#users-and-groups)) to match your host UID so bindmounted files come out owned correctly.
+
 
 ### Quick Start
 
@@ -132,6 +140,15 @@ Below is the complete list of available options that can be used to customize yo
 | `LOG_LEVEL_ERROR_STATEMENTS` | Log level for errors                                                                                       | `ERROR`                       |
 | `LOG_PATH`                   | Store log files here                                                                                       | `/logs/`                      |
 | `LOG_TYPE`                   | Log Type `CONSOLE` or `FILE`                                                                               | `FILE`                        |
+| `POSTGRES_LOG_LINE_PREFIX`  | Prefix for server log lines (postgres escapes; empty = nfx logging only) | `""` |
+| `POSTGRES_LOG_VERBOSITY`    | Error verbosity `default` `terse` `verbose` | `default` |
+| `POSTGRES_LOG_CHECKPOINTS`  | Log checkpoint activity | `FALSE` |
+| `POSTGRES_LOG_CONNECTIONS`  | Log connections | `FALSE` |
+| `POSTGRES_LOG_DISCONNECTIONS` | Log disconnections | `FALSE` |
+| `POSTGRES_LOG_STATEMENT`    | Log statements `none` `ddl` `mod` `all` | `none` |
+| `POSTGRES_LOG_SLOW_MS`      | Log statements slower than this in ms (`-1` off) | `-1` |
+| `POSTGRES_LOG_LOCK_WAITS`   | Log queries waiting on locks | `FALSE` |
+| `POSTGRES_LOG_TEMP_FILES`   | Log temp files larger than this in KB (`-1` off) | `-1` |
 | `SETUP_MODE`                 | `AUTO` generate configuration files based on env vars                                                      | `AUTO`                        |
 | `WAL_PATH`                   | Write ahead log path if needing to be seperate from `DATA_PATH`                                            |                               |
 
@@ -147,7 +164,7 @@ These options are related to overall server operations. Those bracketed with `(i
 | `INITDB_LC_COLLATE`     | (init) Locale Collation                          | `C`        |         |
 | `INITDB_LC_CTYPE`       | (init) Locale CType                              | `C`        |         |
 | `INITDB_LOCALE`         | (init) Locale                                    | `en`       |         |
-| `LISTEN_IP`             | Listen Interface                                 | `*`        |         |
+| `LISTEN_IP`             | Listen Interface                                 | `0.0.0.0`  |         |
 | `LISTEN_PORT`           | Listening Port                                   | `5432`     |         |
 | `MAX_CONNECTIONS`       | Maximum concurrent connections to accept         | `100`      |         |
 | `SERVER_ARGS`           | Send arguments to main Postgresql server process |            |         |
@@ -195,7 +212,7 @@ Enable replication from a `main` provider to a `secondary` read only node or a o
 | ---------------------- | ----------------------------------------------------------- | ----------- | ------- |
 | `ENABLE_REPLICATION`   | Enable Replication Functionality                            | `FALSE`     |         |
 | `REPLICATION_IP_ALLOW` | (main) Allow connections from this IP                       | `0.0.0.0/0` |         |
-| `REPLICATION_MODE`     | Replication Mode `main`,`secondary`,`snapshot`              | `main`      |         |
+| `REPLICATION_MODE`     | Replication Mode `main` (`master`/`primary`), `secondary` (`slave`), `snapshot` | `main`      |         |
 | `REPLICATION_USER`     | (main/secondary/snapshot) Replication User                  | `replicate` | x       |
 | `REPLICATION_HOST`     | (secondary/snapshot) Hostname of Replication Main server    |             | x       |
 | `REPLICATION_PASS`     | (main/secondary/snapshot) Password of Replication User      |             | x       |
@@ -231,7 +248,7 @@ Enable replication from a `main` provider to a `secondary` read only node or a o
 
 ### Shell Access
 
-For debugging and maintenance, `bash` and `sh` are available in the container.
+For debugging and maintenance, `bash` and `sh` are available in non-hardened builds; hardened images ship no shell.
 
 ## Support & Maintenance
 
@@ -240,6 +257,12 @@ For debugging and maintenance, `bash` and `sh` are available in the container.
 - To report bugs, submit a [Bug Report](issues/new). Usage questions will be closed as not-a-bug.
 - Feature requests are welcome, but not guaranteed. For prioritized development, consider a support agreement.
 - Updates are best-effort, with priority given to active production use and support agreements.
+
+## Security
+
+Do not report security issues in the public issue tracker. See
+[SECURITY.md](SECURITY.md) for the private reporting channels, what is in
+scope, and our disclosure policy.
 
 ## License
 
