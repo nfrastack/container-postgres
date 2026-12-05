@@ -1,3 +1,10 @@
+## 19-4.0.0pre 2026-12-22 <code at nfrastack dot com>
+
+   ### Added
+      - NFX
+      - Replication support (primary, standby, snapshot)
+
+
 ## 19-3.4.1 2026-11-28 <code at nfrastack dot com>
 
    ### Added

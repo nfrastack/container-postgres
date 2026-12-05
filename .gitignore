@@ -1,3 +1,13 @@
+# build outputs
+/replication-hba
+/bin/
+/nfx/plugins/postgres/replication-hba/replication-hba
+*.test
+*.out
+
+.direnv/
+result
+result-*
+
 /build-assets/*
 !/build-assets/.empty
-
