@@ -1,3 +1,10 @@
+## 17-4.0.0pre 2026-12-23 <code at nfrastack dot com>
+
+   ### Added
+      - NFX
+      - Postgresql 17.12
+      - Alpine 3.25
+
 ## 17-3.3.3 2026-08-11 <code at nfrastack dot com>
 
    ### Added
