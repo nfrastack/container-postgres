@@ -1,3 +1,9 @@
+## 18-4.0.0pre 2026-12-23 <code at nfrastack dot com>
+
+   ### Added
+      - NFX
+      - Alpine 3.25
+
 ## 18-3.3.5 2026-11-11 <code at nfrastack dot com>
 
    ### Added
