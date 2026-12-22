@@ -1,0 +1,603 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = 10-postgres
+manifest_version = 1
+run = sequential
+
+[step.ensure-data-dir]
+op = create_folder
+path = ${DATA_PATH}
+owner = postgres:postgres
+mode = 0700
+on-fail = exit
+
+[step.ensure-data-dir-perms]
+op = exec
+command = chmod 0750 ${DATA_PATH}
+timeout = 30s
+on-fail = exit
+
+[step.ensure-dirs]
+op = create_folder
+path = ${CONFIG_PATH},${LOG_PATH},/etc/postgres,/var/run/postgresql
+owner = postgres:postgres
+mode = 2750
+on-fail = exit
+
+[step.load-secrets]
+op = transform_var
+from = file
+vars = SUPERUSER_USER,SUPERUSER_PASS,DB_NAME,DB_USER,DB_PASS,DB_EXTENSION,MONITOR_USER,MONITOR_PASSWORD,REPLICATION_HOST,REPLICATION_PASS,REPLICATION_PORT,REPLICATION_USER
+on-fail = exit
+
+[step.alias-db]
+[if:DB_NAME!=]
+[if:DB01_NAME=]
+op = env
+set = DB01_NAME=${DB_NAME}
+
+[step.alias-user]
+[if:DB_USER!=]
+[if:DB01_USER=]
+op = env
+set = DB01_USER=${DB_USER}
+
+[step.alias-pass]
+[if:DB_PASS!=]
+[if:DB01_PASS=]
+op = env
+set = DB01_PASS=${DB_PASS}
+
+[step.alias-ext]
+[if:DB_EXTENSION!=]
+[if:DB01_EXTENSION=]
+op = env
+set = DB01_EXTENSION=${DB_EXTENSION}
+
+[step.map-secrets-range]
+op = transform_var
+from = file
+vars = DB01_NAME,DB01_USER,DB01_PASS,DB01_EXTENSION,DB02_NAME,DB02_USER,DB02_PASS,DB02_EXTENSION,DB03_NAME,DB03_USER,DB03_PASS,DB03_EXTENSION,DB04_NAME,DB04_USER,DB04_PASS,DB04_EXTENSION,DB05_NAME,DB05_USER,DB05_PASS,DB05_EXTENSION,DB06_NAME,DB06_USER,DB06_PASS,DB06_EXTENSION,DB07_NAME,DB07_USER,DB07_PASS,DB07_EXTENSION,DB08_NAME,DB08_USER,DB08_PASS,DB08_EXTENSION,DB09_NAME,DB09_USER,DB09_PASS,DB09_EXTENSION,DB10_NAME,DB10_USER,DB10_PASS,DB10_EXTENSION
+on-fail = exit
+
+# Replication role (primary / standby / snapshot) and action flags.
+[step.replication-role]
+op = env
+set = _REPLICATION_ROLE=none
+
+[if:REPLICATION_MODE=main]
+[step.replication-role-main]
+op = env
+set = _REPLICATION_ROLE=primary
+
+[if:REPLICATION_MODE=master]
+[step.replication-role-master]
+op = env
+set = _REPLICATION_ROLE=primary
+
+[if:REPLICATION_MODE=primary]
+[step.replication-role-primary]
+op = env
+set = _REPLICATION_ROLE=primary
+
+[if:REPLICATION_MODE=secondary]
+[step.replication-role-secondary]
+op = env
+set = _REPLICATION_ROLE=standby
+
+[if:REPLICATION_MODE=slave]
+[step.replication-role-slave]
+op = env
+set = _REPLICATION_ROLE=standby
+
+[if:REPLICATION_MODE=snapshot]
+[step.replication-role-snapshot]
+op = env
+set = _REPLICATION_ROLE=snapshot
+
+[step.replication-flags]
+op = env
+set = _REPLICATION_PRIMARY=
+set = _REPLICATION_STANDBY=
+set = _REPLICATION_SNAPSHOT=
+set = _REPLICATION_SYNC=
+set = _REPLICATION_WAL_METHOD=
+set = PGPASSWORD=
+
+[if:ENABLE_REPLICATION=true]
+[if:_REPLICATION_ROLE=primary]
+[step.replication-flag-primary]
+op = env
+set = _REPLICATION_PRIMARY=true
+
+[if:ENABLE_REPLICATION=true]
+[if:_REPLICATION_ROLE=standby]
+[step.replication-flag-standby]
+op = env
+set = _REPLICATION_STANDBY=true
+set = _REPLICATION_SYNC=true
+set = _REPLICATION_WAL_METHOD=stream
+set = PGPASSWORD=${REPLICATION_PASS}
+
+[if:ENABLE_REPLICATION=true]
+[if:_REPLICATION_ROLE=snapshot]
+[step.replication-flag-snapshot]
+op = env
+set = _REPLICATION_SNAPSHOT=true
+set = _REPLICATION_SYNC=true
+set = _REPLICATION_WAL_METHOD=fetch
+set = PGPASSWORD=${REPLICATION_PASS}
+
+[if:_REPLICATION_SYNC=true]
+[step.replication-require-host]
+op = require
+var = REPLICATION_HOST
+message = REPLICATION_HOST is required when ENABLE_REPLICATION is true on a secondary/slave/snapshot
+
+[if:_REPLICATION_SYNC=true]
+[step.replication-require-pass]
+op = require
+var = REPLICATION_PASS
+message = REPLICATION_PASS is required when ENABLE_REPLICATION is true on a secondary/slave/snapshot
+
+[if:CONFIG_PROFILE=default]
+[if:file:${CONFIG_PATH%/}/${CONFIG_FILE}=missing]
+[step.profile-default]
+op = install
+src = /container/data/postgres/postgres-default.conf
+dest = ${CONFIG_PATH%/}/${CONFIG_FILE}
+owner = postgres:postgres
+mode = 0640
+on-fail = exit
+
+[if:CONFIG_PROFILE=core]
+[if:file:${CONFIG_PATH%/}/${CONFIG_FILE}=missing]
+[step.profile-core]
+op = install
+src = /container/data/postgres/postgres-core.conf
+dest = ${CONFIG_PATH%/}/${CONFIG_FILE}
+owner = postgres:postgres
+mode = 0640
+on-fail = exit
+
+[if:CONFIG_PROFILE=none]
+[if:file:${CONFIG_PATH%/}/${CONFIG_FILE}=missing]
+[step.profile-none]
+op = install
+src = /container/data/postgres/postgres-core.conf
+dest = ${CONFIG_PATH%/}/${CONFIG_FILE}
+owner = postgres:postgres
+mode = 0640
+on-fail = exit
+
+[if:file:${HBA_FILE}=missing]
+[step.hba-file]
+op = install
+src = /container/data/postgres/pg_hba.conf
+dest = ${HBA_FILE}
+owner = postgres:postgres
+mode = 0640
+on-fail = exit
+
+[if:file:${IDENT_FILE}=missing]
+[step.ident-file]
+op = install
+src = /container/data/postgres/pg_ident.conf
+dest = ${IDENT_FILE}
+owner = postgres:postgres
+mode = 0640
+on-fail = exit
+
+[step.log-format]
+op = env
+set = log_format=stderr
+set = logging_collector=off
+
+[if:${LOG_TYPE,,}=file]
+[if:LOG_FORMAT=csv]
+[step.log-format-file-csv]
+op = env
+set = log_format=csvlog
+
+[if:${LOG_TYPE,,}=file]
+[if:LOG_FORMAT=json]
+[step.log-format-file-json]
+op = env
+set = log_format=jsonlog
+
+[if:${LOG_TYPE,,}=both]
+[if:LOG_FORMAT=csv]
+[step.log-format-both-csv]
+op = env
+set = log_format=csvlog
+
+[if:${LOG_TYPE,,}=both]
+[if:LOG_FORMAT=json]
+[step.log-format-both-json]
+op = env
+set = log_format=jsonlog
+
+[step.write-container-conf]
+op = write_file
+file = /etc/postgres/container.conf
+owner = postgres:postgres
+mode = 0640
+text = data_directory = '${DATA_PATH%/}'
+text = hba_file = '${HBA_FILE}'
+text = ident_file = '${IDENT_FILE}'
+text = listen_addresses = '${LISTEN_IP}'
+text = port = '${LISTEN_PORT}'
+text = max_connections = '${MAX_CONNECTIONS}'
+text = log_destination = '${log_format}'
+text = logging_collector = ${logging_collector}
+text = log_directory = '${LOG_PATH%/}'
+text = log_filename = '${LOG_FILE}'
+text = log_min_messages = ${LOG_LEVEL,,}
+text = log_min_error_statement = ${LOG_LEVEL_ERROR_STATEMENT,,}
+text = log_line_prefix = '${POSTGRES_LOG_LINE_PREFIX}'
+text = log_error_verbosity = '${POSTGRES_LOG_VERBOSITY}'
+text = log_checkpoints = ${POSTGRES_LOG_CHECKPOINTS}
+text = log_connections = ${POSTGRES_LOG_CONNECTIONS}
+text = log_disconnections = ${POSTGRES_LOG_DISCONNECTIONS}
+text = log_statement = '${POSTGRES_LOG_STATEMENT}'
+text = log_min_duration_statement = ${POSTGRES_LOG_SLOW_MS}
+text = log_lock_waits = ${POSTGRES_LOG_LOCK_WAITS}
+text = log_temp_files = ${POSTGRES_LOG_TEMP_FILES}
+text = timezone = '${TIMEZONE}'
+on-fail = exit
+
+[if:CONFIG_PATH!=/etc/postgres]
+[if:CONFIG_PATH!=]
+[step.include-dir]
+op = write_file
+file = /etc/postgres/container.conf
+owner = postgres:postgres
+mode = 0640
+append = true
+text = include_dir = '${CONFIG_PATH%/}'
+on-fail = warn
+
+# Replica initial copy: wait for the provider, then take a base backup.
+[if:file:${DATA_PATH%/}/PG_VERSION=missing]
+[if:_REPLICATION_SYNC=true]
+[step.replication-wait]
+op = wait
+type = pgsql
+host = ${REPLICATION_HOST}
+port = ${REPLICATION_PORT}
+timeout = 300s
+on-fail = exit
+
+[if:file:${DATA_PATH%/}/PG_VERSION=missing]
+[if:_REPLICATION_SYNC=true]
+[step.replication-basebackup]
+op = exec
+run-as = postgres
+command = pg_basebackup --pgdata=${DATA_PATH%/} --host=${REPLICATION_HOST} --port=${REPLICATION_PORT} --username=${REPLICATION_USER} --wal-method=${_REPLICATION_WAL_METHOD} --no-password --progress
+timeout = 3600s
+on-fail = exit
+
+[if:file:${DATA_PATH%/}/PG_VERSION=missing]
+[if:_REPLICATION_SYNC=]
+[step.initdb]
+op = exec
+run-as = postgres
+command = initdb --pgdata=${DATA_PATH%/} --username=${SUPERUSER_USER} --encoding=${INITDB_ENCODING} --lc-collate=${INITDB_LC_COLLATE} --lc-ctype=${INITDB_LC_CTYPE} --auth=trust --auth-host=trust --auth-local=trust
+timeout = 300s
+on-fail = exit
+
+[step.auto-conf]
+[if:file:${DATA_PATH%/}/postgresql.auto.conf=missing]
+op = touch
+file = ${DATA_PATH%/}/postgresql.auto.conf
+owner = postgres:postgres
+mode = 0600
+on-fail = warn
+
+# Standby configuration (streaming replication).
+[if:_REPLICATION_STANDBY=true]
+[step.replication-standby-signal]
+op = touch
+file = ${DATA_PATH%/}/standby.signal
+owner = postgres:postgres
+on-fail = exit
+
+[if:_REPLICATION_STANDBY=]
+[step.replication-standby-signal-remove]
+op = remove
+path = ${DATA_PATH%/}/standby.signal
+on-fail = warn
+
+[if:_REPLICATION_STANDBY=true]
+[step.replication-standby-conf]
+op = write_file
+file = /etc/postgres/container.conf
+owner = postgres:postgres
+mode = 0640
+append = true
+text = hot_standby = 'on'
+text = max_wal_senders = '16'
+text = wal_keep_size = '512MB'
+text = primary_conninfo = 'host=${REPLICATION_HOST} port=${REPLICATION_PORT} user=${REPLICATION_USER} password=${REPLICATION_PASS} sslmode=${REPLICATION_TLS_MODE}'
+on-fail = exit
+
+[if:_REPLICATION_STANDBY=]
+[step.temp-start]
+op = exec
+run-as = postgres
+background = true
+command = postgres -D ${DATA_PATH%/} -c config_file=/etc/postgres/container.conf -c listen_addresses=${LISTEN_IP}
+quiet = true
+timeout = 30s
+on-fail = exit
+
+[if:_REPLICATION_STANDBY=]
+[step.temp-wait]
+op = exec
+command = nfx wait tcp 127.0.0.1 ${LISTEN_PORT}
+timeout = 60s
+on-fail = exit
+
+[if:_REPLICATION_STANDBY=]
+[if:SUPERUSER_PASS!=]
+[step.superuser-password]
+op = exec
+run-as = postgres
+command = psql --username=${SUPERUSER_USER} --dbname=postgres -c "ALTER USER ${SUPERUSER_USER} WITH ENCRYPTED PASSWORD '${SUPERUSER_PASS}';"
+quiet = true
+timeout = 60s
+on-fail = exit
+
+# Primary: create/refresh the replication role and allow it in pg_hba.conf.
+[if:_REPLICATION_PRIMARY=true]
+[step.replication-sql]
+op = write_file
+file = /run/postgresql/init-replication.sql
+owner = postgres:postgres
+mode = 0600
+text = SELECT 'CREATE ROLE "${REPLICATION_USER}" LOGIN REPLICATION PASSWORD ''${REPLICATION_PASS}''' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${REPLICATION_USER}')\gexec
+text = ALTER ROLE "${REPLICATION_USER}" WITH LOGIN REPLICATION ENCRYPTED PASSWORD '${REPLICATION_PASS}';
+on-fail = exit
+
+[if:_REPLICATION_PRIMARY=true]
+[step.replication-sql-exec]
+op = exec
+run-as = postgres
+command = psql --username=${SUPERUSER_USER} --dbname=postgres
+stdin = /run/postgresql/init-replication.sql
+quiet = true
+timeout = 60s
+on-fail = exit
+
+[if:_REPLICATION_PRIMARY=true]
+[step.replication-hba]
+op = exec
+run-as = postgres
+command = nfx postgres replication-hba ensure
+timeout = 30s
+on-fail = exit
+
+[if:_REPLICATION_PRIMARY=true]
+[step.replication-reload]
+op = exec
+run-as = postgres
+command = psql --username=${SUPERUSER_USER} --dbname=postgres -c "SELECT pg_reload_conf();"
+quiet = true
+timeout = 30s
+on-fail = warn
+
+[if:_REPLICATION_PRIMARY=true]
+[step.replication-cleanup]
+op = remove
+path = /run/postgresql/init-replication.sql
+on-fail = warn
+
+# Replication disabled on a primary: remove the role and hba entry again.
+[if:ENABLE_REPLICATION=false]
+[if:_REPLICATION_ROLE=primary]
+[step.replication-disabled-sql]
+op = write_file
+file = /run/postgresql/init-replication.sql
+owner = postgres:postgres
+mode = 0600
+text = DROP ROLE IF EXISTS "${REPLICATION_USER}";
+on-fail = warn
+
+[if:ENABLE_REPLICATION=false]
+[if:_REPLICATION_ROLE=primary]
+[step.replication-disabled-sql-exec]
+op = exec
+run-as = postgres
+command = psql --username=${SUPERUSER_USER} --dbname=postgres
+stdin = /run/postgresql/init-replication.sql
+quiet = true
+timeout = 60s
+on-fail = warn
+
+[if:ENABLE_REPLICATION=false]
+[if:_REPLICATION_ROLE=primary]
+[step.replication-disabled-hba]
+op = exec
+run-as = postgres
+command = nfx postgres replication-hba remove
+timeout = 30s
+on-fail = warn
+
+[if:ENABLE_REPLICATION=false]
+[if:_REPLICATION_ROLE=primary]
+[step.replication-disabled-cleanup]
+op = remove
+path = /run/postgresql/init-replication.sql
+on-fail = warn
+
+[if:CREATE_DB=true]
+[step.create-header]
+op = write_file
+file = /run/postgresql/init-create.sql
+owner = postgres:postgres
+mode = 0600
+text = -- managed by nfx init, do not edit
+on-fail = exit
+[if:CREATE_DB=true]
+[step.create-notice]
+op = message
+level = notice
+text = Setting up databases and users
+
+[step.create-loop]
+op = loop
+from = scan:^DB[0-9]{2}_NAME$
+item = CDBN
+[step.create-loop.body.ns]
+op = env
+set = _P=${CDBN%%_NAME}
+[step.create-loop.body.create]
+op = write_file
+file = /run/postgresql/init-create.sql
+owner = postgres:postgres
+mode = 0600
+append = true
+text = SELECT 'CREATE DATABASE "${CDBN.VALUE}"' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${CDBN.VALUE}')\gexec
+[step.create-loop.body.extensions]
+[if:${_P}_EXTENSION!=]
+op = loop
+from = list:${${_P}_EXTENSION}
+item = EXT
+[step.create-loop.body.extensions.add]
+[if:EXT!=]
+op = write_file
+file = /run/postgresql/init-create.sql
+owner = postgres:postgres
+mode = 0600
+append = true
+text = \c "${CDBN.VALUE}"
+text = CREATE EXTENSION IF NOT EXISTS "${EXT}";
+[step.create-loop.body.user]
+[if:${_P}_USER!=]
+[if:${_P}_PASS!=]
+op = write_file
+file = /run/postgresql/init-create.sql
+owner = postgres:postgres
+mode = 0600
+append = true
+text = DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${${_P}_USER}') THEN CREATE ROLE "${${_P}_USER}" LOGIN PASSWORD '${${_P}_PASS}'; ELSE ALTER ROLE "${${_P}_USER}" WITH LOGIN PASSWORD '${${_P}_PASS}'; END IF; END $$;
+[step.create-loop.body.owner]
+[if:${_P}_USER!=]
+[if:${_P}_PASS!=]
+op = write_file
+file = /run/postgresql/init-create.sql
+owner = postgres:postgres
+mode = 0600
+append = true
+text = ALTER DATABASE "${CDBN.VALUE}" OWNER TO "${${_P}_USER}";
+text = GRANT ALL PRIVILEGES ON DATABASE "${CDBN.VALUE}" TO "${${_P}_USER}";
+
+[step.create-sql-exec]
+[if:_REPLICATION_STANDBY=]
+[if:CREATE_DB=true]
+op = exec
+run-as = postgres
+command = psql --username=${SUPERUSER_USER} --dbname=postgres -f /run/postgresql/init-create.sql
+quiet = true
+timeout = 120s
+on-fail = exit
+
+[step.create-cleanup]
+[if:CREATE_DB=true]
+op = remove
+path = /run/postgresql/init-create.sql
+on-fail = warn
+
+[if:_REPLICATION_STANDBY=]
+[step.temp-stop]
+op = exec
+run-as = postgres
+command = pg_ctl --pgdata=${DATA_PATH%/} -m fast -w stop
+quiet = true
+timeout = 120s
+on-fail = warn
+
+[if:CONTAINER_ENABLE_MONITORING=true]
+[if:CONTAINER_MONITORING_BACKEND=zabbix]
+[if:MONITOR_USER!=]
+[if:MONITOR_PASSWORD!=]
+[step.monitoring-sql]
+op = write_file
+file = /run/postgresql/init-monitor.sql
+owner = postgres:postgres
+mode = 0600
+text = CREATE USER "${MONITOR_USER}" WITH REPLICATION LOGIN ENCRYPTED PASSWORD '${MONITOR_PASSWORD}';
+text = GRANT pg_monitor TO "${MONITOR_USER}";
+on-fail = exit
+
+[if:CONTAINER_ENABLE_MONITORING=true]
+[if:CONTAINER_MONITORING_BACKEND=zabbix]
+[if:MONITOR_USER!=]
+[if:MONITOR_PASSWORD!=]
+[if:_REPLICATION_STANDBY=]
+[step.monitoring-temp-start]
+op = exec
+run-as = postgres
+background = true
+command = postgres -D ${DATA_PATH%/} -c config_file=/etc/postgres/container.conf
+quiet = true
+timeout = 30s
+on-fail = exit
+
+[if:CONTAINER_ENABLE_MONITORING=true]
+[if:CONTAINER_MONITORING_BACKEND=zabbix]
+[if:MONITOR_USER!=]
+[if:MONITOR_PASSWORD!=]
+[if:_REPLICATION_STANDBY=]
+[step.monitoring-temp-wait]
+op = exec
+command = nfx wait tcp 127.0.0.1 ${LISTEN_PORT}
+timeout = 60s
+on-fail = exit
+
+[if:CONTAINER_ENABLE_MONITORING=true]
+[if:CONTAINER_MONITORING_BACKEND=zabbix]
+[if:MONITOR_USER!=]
+[if:MONITOR_PASSWORD!=]
+[if:_REPLICATION_STANDBY=]
+[step.monitoring-sql-exec]
+op = exec
+run-as = postgres
+command = psql --username=${SUPERUSER_USER} --dbname=postgres -f /run/postgresql/init-monitor.sql
+quiet = true
+timeout = 60s
+on-fail = exit
+
+[if:CONTAINER_ENABLE_MONITORING=true]
+[if:CONTAINER_MONITORING_BACKEND=zabbix]
+[if:MONITOR_USER!=]
+[if:MONITOR_PASSWORD!=]
+[if:_REPLICATION_STANDBY=]
+[step.monitoring-temp-stop]
+op = exec
+run-as = postgres
+command = pg_ctl --pgdata=${DATA_PATH%/} -m fast -w stop
+quiet = true
+timeout = 120s
+on-fail = warn
+
+[if:CONTAINER_ENABLE_MONITORING=true]
+[if:CONTAINER_MONITORING_BACKEND=zabbix]
+[if:MONITOR_USER!=]
+[if:MONITOR_PASSWORD!=]
+[step.monitoring-cleanup]
+op = remove
+path = /run/postgresql/init-monitor.sql
+on-fail = warn
+
+[if:CONTAINER_ENABLE_MONITORING=true]
+[if:CONTAINER_MONITORING_BACKEND=zabbix]
+[step.monitoring-config]
+op = write_file
+file = ${ZABBIX_CONFIG_PATH%/}/${ZABBIX_CONFIG_FILE}.d/nfrastack_postgres.conf
+text = # Zabbix Postgres Configuration - Automatically Generated
+text = Plugins.Postgres.Sessions.toi.Uri=postgresql://${MONITOR_USER}:${MONITOR_PASSWORD}@127.0.0.1:${LISTEN_PORT}/postgres
+on-fail = warn
